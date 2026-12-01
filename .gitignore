@@ -1,0 +1,8 @@
+# Nunca subas secretos: el Chat no los necesita.
+.env
+.env.*
+*.pem
+*.key
+node_modules/
+.DS_Store
+Thumbs.db

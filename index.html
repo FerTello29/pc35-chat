@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PC35 Chat · Plataforma conversacional con memoria</title>
+  <meta name="description" content="Chat con historial contextual (n8n + AWS Lambda + RDS MySQL + OpenAI). Demostración académica con datos ficticios.">
+  <meta name="author" content="Fernando Rosales Tello · 23200171 · TecNM Campus Pachuca">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#4f46e5">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.n8n.cloud https://*.app.n8n.cloud; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/vendor/bootstrap.min.css">
+  <link rel="stylesheet" href="assets/vendor/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/theme-init.js"></script>
+</head>
+<body>
+  <a class="visually-hidden-focusable skip-link" href="#composer-text">Saltar al cuadro de mensaje</a>
+
+  <div class="demo-banner" role="note">
+    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+    <strong>MODO DEMO público</strong>
+    <span class="banner-long">· Conversaciones compartidas y ficticias: cualquiera con el enlace las ve. No escribas datos personales ni secretos.</span><span class="banner-short">· datos ficticios y compartidos</span>
+  </div>
+
+  <header class="topbar">
+    <button class="btn btn-icon d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Abrir conversaciones">
+      <i class="bi bi-list fs-4" aria-hidden="true"></i>
+    </button>
+    <a class="brand" href="./" aria-label="PC35 Chat, inicio">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><path d="M9 11.5a3.5 3.5 0 0 1 3.5-3.5h7A3.5 3.5 0 0 1 23 11.5v5a3.5 3.5 0 0 1-3.5 3.5H15l-4 3.2V20h-.5A1.5 1.5 0 0 1 9 18.5z" fill="#fff" opacity=".95"/><circle cx="13" cy="14" r="1.2" fill="#4f46e5"/><circle cx="16" cy="14" r="1.2" fill="#4f46e5"/><circle cx="19" cy="14" r="1.2" fill="#4f46e5"/></svg>
+      <span class="brand-text">PC35 <b>Chat</b></span>
+    </a>
+    <div class="topbar-spacer"></div>
+    <div class="d-flex align-items-center gap-2">
+      <label class="visually-hidden" for="integracion">Ruta de IA</label>
+      <div class="integ" title="Ruta de OpenAI que usará n8n">
+        <i class="bi bi-diagram-3" aria-hidden="true"></i>
+        <select id="integracion" class="form-select form-select-sm">
+          <option value="nativo">OpenAI nativo (n8n)</option>
+          <option value="http">Responses API (HTTP)</option>
+        </select>
+      </div>
+      <button id="theme-toggle" class="btn btn-icon" type="button" aria-label="Cambiar tema claro/oscuro"><i class="bi bi-moon-stars" aria-hidden="true"></i></button>
+      <button class="btn btn-icon" type="button" data-bs-toggle="modal" data-bs-target="#about-modal" aria-label="Acerca de esta práctica"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside id="sidebar" class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" aria-labelledby="sidebar-title">
+      <div class="sidebar-head">
+        <h2 id="sidebar-title" class="h6 mb-0">Conversaciones</h2>
+        <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Cerrar"></button>
+      </div>
+      <button id="btn-new" class="btn btn-primary w-100 btn-new" type="button" data-bs-toggle="modal" data-bs-target="#new-modal">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Nueva conversación
+      </button>
+      <nav id="conv-list" class="conv-list" aria-label="Lista de conversaciones"></nav>
+      <div class="sidebar-foot">
+        <button id="btn-refresh" class="btn btn-sm btn-ghost" type="button"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualizar</button>
+        <span id="quota" class="quota" title="Límite orientativo por navegador"></span>
+      </div>
+    </aside>
+
+    <main class="chat" aria-label="Conversación">
+      <div id="config-alert" class="alert alert-danger m-3 d-none" role="alert"></div>
+
+      <header class="chat-head">
+        <div class="min-w-0">
+          <h1 id="chat-title" class="h5 mb-0 text-truncate">Elige o crea una conversación</h1>
+          <div id="chat-meta" class="chat-meta"></div>
+        </div>
+        <span id="status-chip" class="status-chip" role="status" aria-live="polite"><span class="dot"></span><span id="status-text">Listo</span></span>
+      </header>
+
+      <section id="messages" class="messages" role="log" aria-live="polite" aria-relevant="additions" aria-label="Mensajes" tabindex="0">
+        <div id="welcome" class="welcome">
+          <div class="welcome-card">
+            <svg viewBox="0 0 64 64" class="welcome-art" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="url(#g)" opacity=".12"/><path d="M16 24a6 6 0 0 1 6-6h20a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H31l-9 7v-7a6 6 0 0 1-6-6z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="26" cy="30" r="2" fill="currentColor"/><circle cx="32" cy="30" r="2" fill="currentColor"/><circle cx="38" cy="30" r="2" fill="currentColor"/></svg>
+            <h2 class="h4">Un chat que recuerda</h2>
+            <p class="text-body-secondary mb-3">Cada conversación vive en una base MySQL privada (Amazon RDS). En cada pregunta, n8n recupera el historial <em>de esa conversación</em> y se lo entrega a OpenAI, así que puedes hacer preguntas de seguimiento.</p>
+            <ol class="flow" aria-label="Flujo de datos">
+              <li>Tu navegador</li><li>Webhook n8n</li><li>Lambda + RDS</li><li>OpenAI</li><li>COMMIT</li><li>Respuesta</li>
+            </ol>
+            <button class="btn btn-primary mt-3" type="button" data-bs-toggle="modal" data-bs-target="#new-modal"><i class="bi bi-plus-lg" aria-hidden="true"></i> Empezar una conversación</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="composer-wrap">
+        <div id="suggestions" class="suggestions" aria-label="Preguntas sugeridas"></div>
+        <form id="composer" class="composer" autocomplete="off" novalidate>
+          <label for="composer-text" class="visually-hidden">Escribe tu pregunta</label>
+          <textarea id="composer-text" class="form-control" rows="1" maxlength="1000" placeholder="Escribe tu pregunta…" title="Enter envía · Shift+Enter inserta salto de línea" disabled aria-describedby="char-count"></textarea>
+          <div class="composer-actions">
+            <span id="char-count" class="char-count" aria-live="off">0 / 1000</span>
+            <button id="btn-send" class="btn btn-primary btn-send" type="submit" disabled aria-label="Enviar pregunta"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
+          </div>
+        </form>
+        <p class="credit">Práctica 3.5 · Desarrollado por <strong>Fernando Rosales Tello</strong> · No. control 23200171 · ITICS 8.º sem. · TecNM Campus Pachuca</p>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Nueva conversación -->
+  <div class="modal fade" id="new-modal" tabindex="-1" aria-labelledby="new-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="new-form" class="modal-content" novalidate>
+        <div class="modal-header"><h2 id="new-title" class="modal-title h5">Nueva conversación</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body">
+          <label class="form-label" for="new-tema">Tema</label>
+          <select id="new-tema" class="form-select mb-3"></select>
+          <label class="form-label" for="new-titulo">Título</label>
+          <input id="new-titulo" class="form-control" maxlength="180" placeholder="Ej. Redes AWS" required>
+          <div class="invalid-feedback">Escribe un título (máx. 180 caracteres).</div>
+          <div id="new-error" class="text-danger small mt-2" role="alert"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button id="new-submit" type="submit" class="btn btn-primary">Crear</button></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Acerca de -->
+  <div class="modal fade" id="about-modal" tabindex="-1" aria-labelledby="about-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header"><h2 id="about-title" class="modal-title h5">Acerca de esta práctica</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body">
+          <div class="dev-card">
+            <div class="dev-avatar" aria-hidden="true">FR</div>
+            <div>
+              <div class="dev-name">Fernando Rosales Tello</div>
+              <div class="text-body-secondary small">Desarrollador · No. de control <strong>23200171</strong></div>
+              <div class="text-body-secondary small">Ingeniería en Tecnologías de la Información y Comunicaciones (ITICS) · 8.º semestre</div>
+              <div class="text-body-secondary small">Tecnológico Nacional de México, Campus Pachuca · Pachuca, Hidalgo, México</div>
+            </div>
+          </div>
+          <h3 class="h6 mt-4">Práctica 3.5 · Plataforma conversacional</h3>
+          <p class="small mb-2">Chat con memoria contextual: <code>GitHub Pages → Webhook n8n → API Gateway → Lambda Python (VPC) → RDS MySQL privado → OpenAI → Lambda guarda → Respond to Webhook</code>. Un Monitor independiente recibe los eventos por WebSocket.</p>
+          <ul class="small mb-3">
+            <li>El navegador solo conoce la URL del Webhook: ninguna clave (MySQL, OpenAI, X-Lab-Key) está en este código.</li>
+            <li>Cada pregunta lleva un <code>request_id</code> UUID: los reintentos no duplican mensajes ni cobros.</li>
+            <li>La respuesta se muestra únicamente después del COMMIT en la base de datos.</li>
+          </ul>
+          <div class="alert alert-warning small mb-0"><strong>Solo demostración.</strong> Sin cuentas ni autenticación: no es apto para producción ni para información privada.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toast-container position-fixed bottom-0 end-0 p-3" aria-live="assertive"></div>
+
+  <script src="assets/vendor/bootstrap.bundle.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
